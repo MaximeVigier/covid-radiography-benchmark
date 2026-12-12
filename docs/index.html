@@ -1,0 +1,811 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Radios thoraciques et COVID-19 · Maxime Vigier</title>
+<meta name="description" content="Classification de radiographies thoraciques en 4 classes : benchmark de 36 configurations, du machine learning classique au transfer learning, et audit du biais de source.">
+<link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Fraunces";src:url(fonts/fraunces.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:"Geist";src:url(fonts/geist.woff2) format("woff2");font-weight:300 700;font-display:swap}
+@font-face{font-family:"Geist Mono";src:url(fonts/geist-mono.woff2) format("woff2");font-weight:400 500;font-display:swap}
+
+:root{
+  --bg:#0b0d10; --bg2:#111419; --bg3:#161a20;
+  --line:#21252c; --line2:#2d323a;
+  --ink:#ece7df; --muted:#a1a6ae; --faint:#686e78;
+  --acc:#ff6b47; --acc-soft:rgba(255,107,71,.14);
+  --amber:#e4b45e; --sky:#7fb3c8;
+  --serif:"Fraunces",Georgia,serif; --sans:"Geist",system-ui,sans-serif; --mono:"Geist Mono",ui-monospace,monospace;
+  --maxw:1180px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+html,body{overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.6 var(--sans);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+::selection{background:var(--acc);color:#120806}
+a{color:inherit;text-decoration-color:var(--line2);text-underline-offset:3px}
+a:hover{text-decoration-color:var(--acc)}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 32px}
+.mono{font-family:var(--mono);font-feature-settings:"tnum"}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- barre du haut ---------- */
+.top{position:fixed;inset:0 0 auto 0;z-index:20;height:56px;display:flex;align-items:center;
+  background:rgba(11,13,16,.72);backdrop-filter:blur(14px) saturate(140%);border-bottom:1px solid transparent;transition:border-color .3s}
+.top.scrolled{border-bottom-color:var(--line)}
+.top .wrap{display:flex;align-items:center;gap:28px;width:100%}
+.brand{font:500 13px var(--mono);letter-spacing:.02em;color:var(--ink);text-decoration:none;white-space:nowrap}
+.brand b{color:var(--acc);font-weight:500}
+.top nav{display:flex;gap:4px;margin-left:auto;overflow-x:auto;scrollbar-width:none}
+.top nav a{font:400 12.5px var(--mono);color:var(--faint);text-decoration:none;padding:6px 10px;border-radius:6px;white-space:nowrap;transition:color .2s,background .2s}
+.top nav a:hover{color:var(--ink)}
+.top nav a.on{color:var(--ink);background:var(--bg3)}
+.progress{position:absolute;left:0;bottom:-1px;height:1px;background:var(--acc);width:0}
+
+/* ---------- hero ---------- */
+.hero{padding:112px 0 20px;position:relative}
+.eyebrow{font:400 12.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--faint);display:flex;gap:14px;align-items:center}
+.eyebrow i{width:28px;height:1px;background:var(--acc);display:inline-block}
+h1{font:340 clamp(40px,5vw,72px)/1 var(--serif);font-variation-settings:"opsz" 144;letter-spacing:-.025em;margin:22px 0 24px;max-width:17ch;text-wrap:balance}
+h1 em{font-style:italic;color:var(--acc);font-weight:300}
+.lede{font-size:clamp(18px,1.6vw,21px);line-height:1.55;color:var(--muted);max-width:60ch;margin:0;text-wrap:pretty}
+.lede strong{color:var(--ink);font-weight:500}
+.facts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:36px 0 0;border-top:1px solid var(--line)}
+.fact{padding:18px 24px 0;border-right:1px solid var(--line)}
+.fact:first-child{padding-left:0}
+.fact:last-child{border-right:0}
+.fact .v{font:400 30px/1.1 var(--serif);font-variation-settings:"opsz" 72;letter-spacing:-.01em}
+.fact .v small{font:400 14px var(--mono);color:var(--faint);margin-left:4px}
+.fact .k{font:400 12px var(--mono);color:var(--faint);margin-top:6px;letter-spacing:.02em}
+#hero-chart{height:min(34vh,330px);margin-top:36px;position:relative}
+.hero-cap{display:flex;justify-content:space-between;gap:20px;font:400 12px var(--mono);color:var(--faint);margin-top:10px}
+
+/* ---------- sections ---------- */
+section{padding:130px 0 40px;position:relative}
+.sh{display:grid;grid-template-columns:150px 1fr;gap:0 24px;margin-bottom:48px}
+.sh .idx{font:400 13px var(--mono);color:var(--acc);padding-top:14px}
+h2{font:340 clamp(34px,4.2vw,56px)/1.04 var(--serif);font-variation-settings:"opsz" 120;letter-spacing:-.02em;margin:0 0 20px;max-width:20ch;text-wrap:balance}
+.sh p{color:var(--muted);max-width:64ch;margin:0;text-wrap:pretty}
+.sh p strong{color:var(--ink);font-weight:500}
+.grid{display:grid;grid-template-columns:150px 1fr;gap:0 24px}
+.grid>.body{min-width:0}
+.aside{font:400 12.5px/1.55 var(--mono);color:var(--faint)}
+.note{font:400 13px/1.6 var(--mono);color:var(--faint);margin-top:14px;max-width:80ch}
+.note b{color:var(--muted);font-weight:500}
+hr.sep{border:0;border-top:1px solid var(--line);margin:0}
+
+/* ---------- graphiques ---------- */
+.chart{position:relative;width:100%}
+.chart svg{display:block;overflow:visible}
+.axis text{font:400 11px var(--mono);fill:var(--faint)}
+.axis line,.axis path{stroke:var(--line2)}
+.gridline line{stroke:var(--line);stroke-dasharray:2 4}
+.gridline path{display:none}
+.lbl{font:400 11.5px var(--mono);fill:var(--muted)}
+.lbl-faint{font:400 11px var(--mono);fill:var(--faint)}
+.anno{font:400 12px var(--mono);fill:var(--ink)}
+.anno,.halo{paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}
+
+.tip{position:fixed;z-index:50;pointer-events:none;background:rgba(17,20,25,.96);border:1px solid var(--line2);border-radius:8px;
+  padding:10px 12px;font:400 12px/1.5 var(--mono);color:var(--muted);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s;
+  box-shadow:0 12px 32px rgba(0,0,0,.45);min-width:140px}
+.tip.on{opacity:1;transform:none}
+.tip b{color:var(--ink);font-weight:500}
+.tip .t{color:var(--ink);margin-bottom:4px;font-weight:500}
+.sw{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;vertical-align:0}
+
+/* contrôles */
+.ctrl{display:flex;flex-wrap:wrap;gap:22px;align-items:center;margin:0 0 22px}
+.seg{display:inline-flex;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:3px}
+.seg button{all:unset;cursor:pointer;font:400 12.5px var(--mono);color:var(--faint);padding:7px 12px;border-radius:6px;transition:all .18s;display:flex;align-items:center;gap:7px}
+.seg button:hover{color:var(--ink)}
+.seg button.on{background:var(--bg3);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line2)}
+.seg button:focus-visible,.btn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.seg .dot{width:7px;height:7px;border-radius:50%}
+.clabel{font:400 11.5px var(--mono);color:var(--faint);margin-right:10px;text-transform:uppercase;letter-spacing:.06em}
+.btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:9px;font:500 12.5px var(--mono);color:var(--ink);
+  border:1px solid var(--line2);padding:8px 14px;border-radius:9px;transition:border-color .2s,background .2s}
+.btn:hover{border-color:var(--acc);background:var(--acc-soft)}
+.btn svg{width:10px;height:10px}
+input[type=range]{-webkit-appearance:none;appearance:none;background:transparent;width:100%;height:24px;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:2px;background:var(--line2)}
+input[type=range]::-moz-range-track{height:2px;background:var(--line2)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--acc);margin-top:-6px;box-shadow:0 0 0 4px var(--acc-soft)}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:var(--acc);box-shadow:0 0 0 4px var(--acc-soft)}
+
+/* section rythme */
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:56px;align-items:center}
+.radial-side .big{font:340 64px/1 var(--serif);font-variation-settings:"opsz" 144;color:var(--ink);letter-spacing:-.02em}
+.radial-side .big small{font:400 14px var(--mono);color:var(--faint);margin-left:6px;letter-spacing:0}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:10px 22px;margin:28px 0;font-size:15px}
+.kv dt{font:400 12px/1.9 var(--mono);color:var(--faint)}
+.kv dd{margin:0;color:var(--muted)}
+.kv dd b{color:var(--ink);font-weight:500}
+#radial{aspect-ratio:1;max-width:min(580px,78vh);margin-left:auto}
+.yearlabel{font:300 38px var(--serif);font-variation-settings:"opsz" 144;fill:var(--ink);letter-spacing:-.02em}
+
+/* heatmap */
+#heat{position:relative}
+#heat canvas{display:block}
+.legend-bar{display:flex;align-items:center;gap:10px;font:400 11px var(--mono);color:var(--faint);margin-top:14px}
+.legend-bar span.g{width:180px;height:8px;border-radius:2px}
+
+/* méthode */
+.method{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px;align-items:center;margin-bottom:64px}
+.method ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.method li{counter-increment:s;display:grid;grid-template-columns:34px 1fr;padding:14px 0;border-top:1px solid var(--line);color:var(--muted);font-size:15.5px}
+.method li:last-child{border-bottom:1px solid var(--line)}
+.method li::before{content:"0" counter(s);font:400 12px/1.9 var(--mono);color:var(--acc)}
+.method li b{color:var(--ink);font-weight:500}
+#strip{width:100%}
+.replay-read{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--line);margin-top:6px}
+.replay-read>.rc{padding:14px 16px 0 0;font:400 12px/1.6 var(--mono);color:var(--faint);border-right:1px solid var(--line);padding-left:16px}
+.replay-read>.rc:first-child{padding-left:0}
+.replay-read>.rc:last-child{border-right:0}
+.replay-read .rc .p{font:400 22px/1.2 var(--serif);color:var(--ink)}
+.replay-read .e{color:var(--muted)}
+.origin-label{font:400 13px var(--mono);color:var(--muted);white-space:nowrap}
+.origin-label b{color:var(--ink);font-weight:500}
+
+/* résultats */
+.results{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:64px;align-items:start}
+.callout{font:340 clamp(26px,2.6vw,34px)/1.2 var(--serif);font-variation-settings:"opsz" 96;letter-spacing:-.01em;margin:0 0 26px;text-wrap:balance}
+.callout em{font-style:normal;color:var(--acc)}
+table{width:100%;border-collapse:collapse;font:400 13px var(--mono)}
+th,td{padding:10px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th{font-weight:400;color:var(--faint);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td{color:var(--muted)}
+td.best{color:var(--ink)}
+td.best::after{content:"";display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--acc);margin-left:6px;vertical-align:2px}
+tr.hl td{color:var(--ink)}
+
+/* pic */
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:56px}
+.two h3{font:400 13px var(--mono);color:var(--muted);margin:0 0 18px;text-transform:uppercase;letter-spacing:.06em}
+
+/* bilan */
+.verdict{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
+.verdict>div{padding:28px 32px 8px 0;margin-right:32px;border-right:1px solid var(--line)}
+.verdict>div:last-child{border-right:0;margin-right:0}
+.verdict h3{font:400 12px var(--mono);color:var(--acc);text-transform:uppercase;letter-spacing:.08em;margin:0 0 16px}
+.verdict p{margin:0 0 12px;color:var(--muted);font-size:15.5px;text-wrap:pretty}
+.verdict p b{color:var(--ink);font-weight:500}
+.stack{display:flex;flex-wrap:wrap;gap:8px;margin-top:46px}
+.stack span{font:400 12px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:5px 12px}
+footer{padding:110px 0 70px;color:var(--faint);font:400 12.5px/1.7 var(--mono)}
+footer .wrap{display:grid;grid-template-columns:1fr auto;gap:40px;padding-top:32px;position:relative}
+footer .wrap::before{content:"";position:absolute;left:32px;right:32px;top:0;border-top:1px solid var(--line)}
+footer a.cta{font:500 13px var(--mono);color:var(--ink);text-decoration:none;border:1px solid var(--line2);padding:12px 18px;border-radius:10px;display:inline-flex;gap:10px;align-items:center;white-space:nowrap;transition:all .2s}
+footer a.cta:hover{border-color:var(--acc);background:var(--acc-soft)}
+
+/* apparition au défilement */
+.rv{opacity:0;transform:translateY(22px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
+.rv.in{opacity:1;transform:none}
+.rv.d1{transition-delay:.08s}.rv.d2{transition-delay:.16s}.rv.d3{transition-delay:.24s}
+
+@media (max-width:900px){
+  .wrap{padding:0 20px}
+  .sh,.grid{grid-template-columns:1fr}
+  .sh .idx{padding:0 0 10px}
+  .grid>.aside{display:none}
+  .split,.method,.results,.two{grid-template-columns:1fr;gap:40px}
+  #radial{margin:0 auto}
+  .verdict{grid-template-columns:1fr}
+  .verdict>div{border-right:0;margin-right:0;border-bottom:1px solid var(--line)}
+  .top nav{display:none}
+  .seg{flex-wrap:wrap}
+  .ctrl>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+  .hero-cap{flex-direction:column;gap:2px}
+  .facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .fact{padding:16px 16px 0 0}
+  .fact:nth-child(2n){border-right:0}
+  .replay-read{grid-template-columns:repeat(2,1fr)}
+  footer .wrap{grid-template-columns:1fr}
+  footer .wrap::before{left:20px;right:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .rv{opacity:1;transform:none;transition:none}
+}
+@media print{
+  .top,.ctrl,.btn{display:none}
+  body{background:#fff;color:#111}
+}
+/* ---------- propre à la page COVID ---------- */
+:root{--c-covid:#ff6b47;--c-opa:#e4b45e;--c-norm:#7fb3c8;--c-vir:#b49ad8}
+.wall{display:grid;grid-template-columns:repeat(16,minmax(0,1fr));gap:3px;margin-top:36px;border-radius:10px;overflow:hidden}
+.wall .cell{aspect-ratio:1;position:relative;overflow:hidden;background:var(--bg2)}
+.wall img{width:100%;height:100%;object-fit:cover;display:block;filter:grayscale(1) contrast(1.05) brightness(.82);transition:filter .3s,opacity .5s,transform .5s;opacity:0;transform:scale(1.04)}
+.wall.in img{opacity:1;transform:none}
+.wall .cell:hover img{filter:none;brightness:1}
+.wall.dim .cell:not(.hl) img{filter:grayscale(1) brightness(.35)}
+.wall .cell.hl img{filter:grayscale(1) brightness(1)}
+.wall .cell::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:var(--cc);opacity:.85}
+
+.pipe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.pipe figure{margin:0}
+.pipe .ph{aspect-ratio:1;border-radius:8px;overflow:hidden;background:#000;position:relative}
+.pipe img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .5s}
+.pipe figcaption{font:400 12px var(--mono);color:var(--muted);margin-top:10px;display:flex;align-items:center;gap:8px}
+.splitbar{margin-top:40px}
+.splitbar .bar{display:flex;height:34px;border-radius:7px;overflow:hidden;gap:2px}
+.splitbar .bar div{display:flex;align-items:center;padding:0 12px;font:400 12px var(--mono);color:#120806;white-space:nowrap;overflow:hidden}
+.splitbar .lg{display:flex;justify-content:space-between;font:400 11.5px var(--mono);color:var(--faint);margin-top:8px}
+
+.cm{display:grid;grid-template-columns:110px repeat(4,minmax(0,1fr));gap:3px;font:400 12px var(--mono)}
+.cm .h{color:var(--faint);font-size:11px;display:flex;align-items:flex-end;padding:0 0 6px;line-height:1.2}
+.cm .r{color:var(--muted);display:flex;align-items:center;font-size:11.5px}
+.cm .c{aspect-ratio:1.5;display:flex;align-items:center;justify-content:center;border-radius:4px;color:var(--ink);transition:background .4s}
+.cm .c.diag{box-shadow:inset 0 0 0 1px var(--line2)}
+h3.sub{font:400 13px var(--mono);color:var(--muted);margin:56px 0 18px;text-transform:uppercase;letter-spacing:.06em}
+.thumbs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.thumbs figure{margin:0}
+.thumbs img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block;filter:grayscale(1)}
+.thumbs figcaption{font:400 11px/1.4 var(--mono);color:var(--faint);margin-top:6px}
+.thumbs figcaption b{color:var(--ink);font-weight:500}
+.thumbs.small{grid-template-columns:repeat(3,minmax(0,1fr))}
+.srcview{border-left:1px solid var(--line);padding-left:28px;min-height:300px}
+.srcname{font:340 30px/1.1 var(--serif);font-variation-settings:"opsz" 96;margin-bottom:6px}
+.srcdesc{font:400 12.5px var(--mono);color:var(--faint);margin-bottom:22px}
+.evidence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line)}
+.evidence>div{padding:24px 28px 0 0;margin-right:28px;border-right:1px solid var(--line)}
+.evidence>div:last-child{border-right:0;margin-right:0}
+.ev-k{font:400 12px var(--mono);color:var(--acc);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px}
+.evidence p{margin:0;color:var(--muted);font-size:15.5px;text-wrap:pretty}
+.evidence p b{color:var(--ink);font-weight:500}
+.src-row{cursor:pointer}
+@media (max-width:900px){
+  .wall{grid-template-columns:repeat(8,minmax(0,1fr))}
+  .pipe{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .thumbs{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .evidence{grid-template-columns:1fr}
+  .evidence>div{border-right:0;margin-right:0;border-bottom:1px solid var(--line);padding-bottom:20px}
+  .srcview{border-left:0;padding-left:0}
+  .cm{grid-template-columns:84px repeat(4,minmax(0,1fr))}
+}
+</style>
+</head>
+<body>
+<!-- Corps de la page, assemblé avec la charte commune par site/assemble.py -->
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#">radio<b>/</b>covid</a>
+    <nav id="nav">
+      <a href="#donnees">Données</a>
+      <a href="#pipeline">Prétraitement</a>
+      <a href="#benchmark">Benchmark</a>
+      <a href="#profondeur">Profondeur</a>
+      <a href="#erreurs">Erreurs</a>
+      <a href="#biais">Biais</a>
+      <a href="#bilan">Bilan</a>
+    </nav>
+  </div>
+  <div class="progress" id="progress"></div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div class="eyebrow rv"><i></i>Projet data science · vision par ordinateur · imagerie médicale</div>
+    <h1 class="rv d1">Classer des radios thoraciques, <em>et vérifier ce que le modèle a vraiment appris.</em></h1>
+    <p class="lede rv d2">Plus de 21&nbsp;000 radiographies, quatre diagnostics, <strong>36 configurations</strong> comparées, du classifieur au hasard au réseau pré-entraîné. Les meilleurs modèles dépassent 0,91 de F1. La seconde moitié de la page explique pourquoi ce chiffre ne suffit pas.</p>
+  </div>
+  <div class="wrap">
+    <div id="wall" class="wall rv d2" aria-label="Échantillon d'images du jeu de test, une ligne par hôpital d'origine"></div>
+    <div class="hero-cap"><span>48 images du jeu de test, une ligne par source d'origine. Survolez pour voir la provenance.</span><span>COVID-19 Radiography Database (Kaggle)</span></div>
+    <div class="facts">
+      <div class="fact"><div class="v num" id="f-n">21 165</div><div class="k">radiographies, 4 classes</div></div>
+      <div class="fact"><div class="v num">36</div><div class="k">configurations de modèles comparées</div></div>
+      <div class="fact"><div class="v num" id="f-f1">0,916</div><div class="k">F1 macro sur le test (DenseNet / CNN maison)</div></div>
+      <div class="fact"><div class="v num">8</div><div class="k">hôpitaux ou dépôts d'origine, jamais partagés entre classes</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 01 DONNÉES -->
+<section id="donnees">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">01 · Données</div>
+      <div>
+        <h2>Chaque diagnostic a ses propres hôpitaux.</h2>
+        <p>Le jeu de données assemble huit collections publiques. En reliant chaque image à sa source, une structure apparaît&nbsp;: <strong>aucune source ne fournit à la fois des cas COVID et des cas sains</strong>, et toutes les pneumonies virales sont des radios d'enfants d'un même hôpital chinois. C'est le point de départ de toute l'analyse.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Survolez un flux pour voir le nombre d'images. Épaisseur proportionnelle au volume.</div>
+      <div class="body"><div id="sankey" class="chart"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 PRÉTRAITEMENT -->
+<section id="pipeline">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">02 · Prétraitement</div>
+      <div>
+        <h2>Isoler les poumons pour forcer le modèle à les regarder.</h2>
+        <p>Égalisation d'histogramme puis CLAHE pour homogénéiser le contraste, masque pulmonaire fourni avec le jeu de données, puis suppression des doublons, des images floues et des valeurs aberrantes de luminosité. Les modèles ont été comparés avec et sans masque.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Changez d'étape pour voir la même radio à chaque stade du pipeline.</div>
+      <div class="body">
+        <div class="ctrl"><div><span class="clabel">Étape</span><div class="seg" id="stage-seg"></div></div></div>
+        <div class="pipe" id="pipe"></div>
+        <div class="splitbar" id="splitbar"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 BENCHMARK -->
+<section id="benchmark">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">03 · Benchmark</div>
+      <div>
+        <h2>Le deep learning double le score du machine learning classique.</h2>
+        <p>Toutes les configurations testées par l'équipe, classées par F1 macro sur le jeu de test (2&nbsp;084 images). Pour les 13 modèles dont les prédictions sont archivées, le trait donne l'<strong>intervalle de confiance à 95&nbsp;%</strong> par bootstrap&nbsp;: au-dessus de 0,90, les écarts sont dans le bruit.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Cliquez sur une famille pour la mettre en évidence. Les points creux viennent du tableau consolidé de l'équipe, sans prédictions archivées.</div>
+      <div class="body">
+        <div class="ctrl"><div><span class="clabel">Famille</span><div class="seg" id="fam-seg"></div></div></div>
+        <div id="bench" class="chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 PROFONDEUR -->
+<section id="profondeur">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">04 · Profondeur</div>
+      <div>
+        <h2>Un CNN maison à quatre blocs suffit.</h2>
+        <p>Étude d'ablation sur le CNN construit à la main&nbsp;: même architecture, de 1 à 6 blocs convolutifs. Le gain sature dès 3 à 4 blocs. Au-delà, le sur-apprentissage augmente sans gain en test.</p>
+      </div>
+    </div>
+    <div class="results rv">
+      <div><div id="ablation" class="chart"></div></div>
+      <div>
+        <p class="callout" id="pair-callout"></p>
+        <p class="note" id="pair-note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 ERREURS -->
+<section id="erreurs">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">05 · Erreurs</div>
+      <div>
+        <h2>Où se trompent les modèles.</h2>
+        <p>La confusion se concentre entre COVID, opacité pulmonaire et poumon sain&nbsp;: trois classes où l'atteinte peut être discrète. La pneumonie virale est reconnue presque parfaitement. La section suivante montre que ce n'est peut-être pas pour de bonnes raisons.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Choisissez un modèle. Les lignes sont les vraies classes, les colonnes les prédictions.</div>
+      <div class="body">
+        <div class="ctrl">
+          <div><span class="clabel">Modèle</span><div class="seg model-seg" data-target="cm"></div></div>
+          <div><span class="clabel">Affichage</span><div class="seg" id="norm-seg"></div></div>
+        </div>
+        <div class="two">
+          <div><h3>Matrice de confusion · test</h3><div id="cm" class="cm"></div></div>
+          <div><h3>Rappel par classe</h3><div id="recall" class="chart"></div></div>
+        </div>
+        <h3 class="sub" id="miss-title"></h3>
+        <div class="thumbs" id="miss"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 BIAIS -->
+<section id="biais">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">06 · Biais de source</div>
+      <div>
+        <h2>Le modèle a-t-il appris la maladie, ou l'hôpital&nbsp;?</h2>
+        <p>Comme chaque classe vient de sources différentes, un modèle peut atteindre un bon score en reconnaissant le <strong>style d'image</strong> d'un hôpital&nbsp;: matériel, exposition, annotations, âge des patients. Le découpage aléatoire train / test ne peut pas le détecter, puisque les mêmes sources sont des deux côtés.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Performance du modèle choisi, découpée par source. Cliquez sur une ligne pour voir des images de cette source.</div>
+      <div class="body">
+        <div class="ctrl"><div><span class="clabel">Modèle</span><div class="seg model-seg" data-target="src"></div></div></div>
+        <div class="results">
+          <div><div id="bysrc" class="chart"></div></div>
+          <div>
+            <div class="srcview">
+              <div class="srcname" id="src-name"></div>
+              <div class="srcdesc" id="src-desc"></div>
+              <div class="thumbs small" id="src-thumbs"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="grid rv" style="margin-top:72px">
+      <div class="aside">Test complémentaire, ajouté lors de l'audit.</div>
+      <div class="body">
+        <div class="evidence">
+          <div>
+            <div class="ev-k">Indice 1</div>
+            <p><b>Toutes les pneumonies virales sont des enfants de 1 à 5 ans.</b> Seuls 13&nbsp;% des cas sains le sont. Reconnaître une cage thoracique d'enfant suffit presque à trouver la classe.</p>
+          </div>
+          <div>
+            <div class="ev-k">Indice 2</div>
+            <p id="ev-short"></p>
+          </div>
+          <div>
+            <div class="ev-k">Ce qu'on ne peut pas conclure</div>
+            <p>Pour DenseNet, le rappel COVID va de 71&nbsp;% à 95&nbsp;% selon la source, sur de petits effectifs. Le biais est <b>plausible, pas démontré</b>&nbsp;: seule une validation sur des sources jamais vues à l'entraînement trancherait.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 BILAN -->
+<section id="bilan">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">07 · Bilan</div>
+      <div><h2>Ce que je retiens, et ce que ferait une version 2.</h2></div>
+    </div>
+    <div class="verdict rv">
+      <div>
+        <h3>Résultats</h3>
+        <p>Les CNN atteignent <b>0,91 de F1</b>, contre 0,45 à 0,61 pour le machine learning sur descripteurs manuels.</p>
+        <p>Un <b>CNN maison de 3 à 5 blocs</b> fait jeu égal avec DenseNet et VGG16 pré-entraînés.</p>
+      </div>
+      <div>
+        <h3>Limites</h3>
+        <p>Les classes sont <b>confondues avec leurs sources</b>&nbsp;: le score mesure en partie la capacité à reconnaître un hôpital.</p>
+        <p>Aucune validation externe. Résultats <b>non transposables</b> à un usage clinique.</p>
+      </div>
+      <div>
+        <h3>Version 2</h3>
+        <p><b>Validation « une source exclue »</b>&nbsp;: entraîner sans BIMCV, tester sur BIMCV, et ainsi de suite.</p>
+        <p>Restreindre aux <b>adultes</b> pour neutraliser l'âge, et ajouter une cohorte externe (ex. CheXpert, MIMIC-CXR).</p>
+      </div>
+    </div>
+    <div class="stack rv">
+      <span>Python</span><span>TensorFlow / Keras</span><span>scikit-learn · XGBoost</span><span>OpenCV · CLAHE</span><span>Grad-CAM</span><span>bootstrap</span><span>D3.js</span>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      Maxime Vigier · Data scientist · projet d'équipe (4 personnes), certification Data Scientist Liora × Mines Paris-PSL<br>
+      Données&nbsp;: COVID-19 Radiography Database (Chowdhury et al., Rahman et al.), Kaggle.<br>
+      Modèles de transfer learning entraînés par mes coéquipiers&nbsp;; audit, figures et page réalisés par moi.<br>
+      Chiffres recalculés depuis les prédictions archivées par <span style="color:var(--muted)">site/build_data.py</span>.
+    </div>
+    <div><a class="cta" href="https://github.com/MaximeVigier/covid-radiography-benchmark">Code et notebooks sur GitHub <span aria-hidden="true">→</span></a></div>
+  </div>
+</footer>
+
+<div class="tip" id="tip"></div>
+
+<script src="vendor/d3.min.js"></script>
+<script src="data.js"></script>
+<script>
+(() => {
+"use strict";
+const D = window.DATA;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const C = {ink:css('--ink'),muted:css('--muted'),faint:css('--faint'),line:css('--line'),line2:css('--line2'),acc:css('--acc'),amber:css('--amber'),sky:css('--sky'),bg:css('--bg'),bg2:css('--bg2'),bg3:css('--bg3')};
+const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const L = d3.formatLocale({decimal:",",thousands:"\u202f",grouping:[3],currency:["","\u00a0€"]});
+const f0 = L.format(",.0f"), f2 = L.format(".2f"), f3 = L.format(".3f"), pct = L.format(".0%");
+
+const CLS = D.classes;
+const CLAB = {"COVID":"COVID-19","Lung_Opacity":"Opacité pulmonaire","Normal":"Sain","Viral Pneumonia":"Pneumonie virale"};
+const CCOL = {"COVID":css('--c-covid'),"Lung_Opacity":css('--c-opa'),"Normal":css('--c-norm'),"Viral Pneumonia":css('--c-vir')};
+const SRC = Object.fromEntries(D.sources.map(s=>[s.k,s]));
+const FAM = {tl:{n:"Transfer learning",c:C.amber},cnn:{n:"CNN maison",c:C.acc},ml:{n:"ML classique",c:C.sky},ref:{n:"Référence",c:C.faint}};
+const dot = c => `<span class="sw" style="background:${CCOL[c]}"></span>`;
+
+// infobulle
+const tip = document.getElementById('tip');
+function showTip(html, ev){ tip.innerHTML = html; tip.classList.add('on'); moveTip(ev); }
+function moveTip(ev){ const w=tip.offsetWidth,h=tip.offsetHeight; let x=ev.clientX+16,y=ev.clientY+16;
+  if(x+w>innerWidth-8) x=ev.clientX-w-16; if(y+h>innerHeight-8) y=ev.clientY-h-16; tip.style.left=x+'px'; tip.style.top=y+'px'; }
+function hideTip(){ tip.classList.remove('on'); }
+
+function seg(el, items, cur, on){
+  const s = d3.select(el);
+  s.selectAll('button').data(items).join('button').attr('type','button')
+    .html(d=>(d.c?`<span class="dot" style="background:${d.c}"></span>`:'')+d.n)
+    .classed('on',d=>d.k===cur).on('click',(ev,d)=>{ s.selectAll('button').classed('on',x=>x.k===d.k); on(d.k); });
+}
+const charts = [];
+const register = (id, draw) => charts.push({el:document.getElementById(id), draw, seen:false});
+const state = {model:'densenet', fam:null, norm:true, src:'bimcv', stage:'masked'};
+
+// ======================================================================
+// HERO : mur d'images
+// ======================================================================
+(function wall(){
+  const el = document.getElementById('wall');
+  const order = ['bimcv','cxnet','eurorad','mlwg','ieee','sirm','rsna','gz'];
+  const cells = [];
+  order.forEach(k=>D.gallery[k].forEach(g=>cells.push({...g,s:k})));
+  // 8 sources × 6 = 48 images, mélangées par paires de lignes pour la grille de 12
+  const sel = d3.select(el).selectAll('div.cell').data(cells).join('div').attr('class','cell')
+    .style('--cc',d=>CCOL[d.c]);
+  sel.append('img').attr('src',d=>'img/'+d.f).attr('alt',d=>CLAB[d.c]).attr('loading','eager')
+    .style('transition-delay',(d,i)=>REDUCED?'0s':`${(i%16)*30+Math.floor(i/16)*60}ms`);
+  sel.on('pointerenter',(ev,d)=>{ el.classList.add('dim'); sel.classed('hl',x=>x.s===d.s);
+      showTip(`<div class="t">${SRC[d.s].n}</div>${SRC[d.s].d}<br>${dot(d.c)}<b>${CLAB[d.c]}</b>`,ev); })
+    .on('pointermove',moveTip).on('pointerleave',()=>{ el.classList.remove('dim'); sel.classed('hl',false); hideTip(); });
+  document.getElementById('f-n').textContent = f0(D.n_total);
+  document.getElementById('f-f1').textContent = f3(D.models.densenet.f1);
+})();
+
+// ======================================================================
+// 01 : Sankey sources -> classes
+// ======================================================================
+function sankeyChart(el, first){
+  const W = el.clientWidth, H = W<600?520:440, m={t:10,r:W<600?96:170,b:10,l:W<600?92:200};
+  const sn = s => W<600?({ieee:'ieee8023',mlwg:'ml-workgroup',bimcv:'BIMCV',rsna:'RSNA'}[s]||SRC[s].n):SRC[s].n;
+  const cn = c => W<600?({"Lung_Opacity":"Opacité","Viral Pneumonia":"Pn. virale"}[c]||CLAB[c]):CLAB[c];
+  const svg = d3.select(el).html('').append('svg').attr('width',W).attr('height',H);
+  const srcOrder = ['bimcv','cxnet','eurorad','mlwg','ieee','sirm','rsna','gz'];
+  const tot = d3.sum(D.flux_all,d=>d.n);
+  const gap = 10, colH = H-m.t-m.b;
+  const k = (colH - gap*7)/tot;
+  // positions des sources
+  let y0 = m.t; const sp = {};
+  srcOrder.forEach(s=>{ const n=d3.sum(D.flux_all.filter(f=>f.s===s),d=>d.n); sp[s]={y:y0,h:n*k,n,off:0}; y0+=n*k+gap; });
+  const gapC = (colH - tot*k)/3; let yc = m.t; const cp = {};
+  CLS.forEach(c=>{ const n=d3.sum(D.flux_all.filter(f=>f.c===c),d=>d.n); cp[c]={y:yc,h:n*k,n,off:0}; yc+=n*k+gapC; });
+  const x0 = m.l, x1 = W-m.r, nw = 8;
+  const flows = [];
+  srcOrder.forEach(s=>CLS.forEach(c=>{ const f=D.flux_all.find(d=>d.s===s&&d.c===c); if(!f) return;
+    const h=f.n*k; flows.push({s,c,n:f.n,ys:sp[s].y+sp[s].off+h/2,yc:cp[c].y+cp[c].off+h/2,h}); sp[s].off+=h; cp[c].off+=h; }));
+  const link = d3.linkHorizontal().x(d=>d[0]).y(d=>d[1]);
+  const fl = svg.append('g').selectAll('path').data(flows).join('path')
+    .attr('d',d=>link({source:[x0+nw,d.ys],target:[x1-nw,d.yc]})).attr('fill','none')
+    .attr('stroke',d=>CCOL[d.c]).attr('stroke-opacity',.32).attr('stroke-width',d=>Math.max(1,d.h));
+  if(first && !REDUCED){ fl.attr('stroke-dasharray',function(){const l=this.getTotalLength();return `${l} ${l}`;}).attr('stroke-dashoffset',function(){return this.getTotalLength();})
+      .transition().delay((d,i)=>i*90).duration(1100).ease(d3.easeCubicInOut).attr('stroke-dashoffset',0).on('end',function(){d3.select(this).attr('stroke-dasharray',null);}); }
+  fl.on('pointerenter',function(ev,d){ fl.attr('stroke-opacity',x=>x===d?.75:.1);
+      showTip(`<div class="t">${SRC[d.s].n} → ${CLAB[d.c]}</div><b>${f0(d.n)}</b> images<br>${SRC[d.s].d}`,ev); })
+    .on('pointermove',moveTip).on('pointerleave',()=>{ fl.attr('stroke-opacity',.32); hideTip(); });
+  // nœuds
+  const ns = svg.append('g').selectAll('g').data(srcOrder).join('g');
+  ns.append('rect').attr('x',x0).attr('y',s=>sp[s].y).attr('width',nw).attr('height',s=>Math.max(2,sp[s].h)).attr('fill',C.ink).attr('rx',1.5);
+  ns.append('text').attr('class','lbl').attr('x',x0-10).attr('y',s=>sp[s].y+sp[s].h/2+4).attr('text-anchor','end').attr('fill',C.ink).text(sn);
+  if(W>=600) ns.append('text').attr('class','lbl-faint').attr('x',x0-10).attr('y',s=>sp[s].y+sp[s].h/2+19).attr('text-anchor','end').text(s=>f0(sp[s].n)).filter(s=>sp[s].h<26).remove();
+  const nc = svg.append('g').selectAll('g').data(CLS).join('g');
+  nc.append('rect').attr('x',x1-nw).attr('y',c=>cp[c].y).attr('width',nw).attr('height',c=>cp[c].h).attr('fill',c=>CCOL[c]).attr('rx',1.5);
+  nc.append('text').attr('class','lbl').attr('x',x1+10).attr('y',c=>cp[c].y+cp[c].h/2).attr('fill',C.ink).text(cn);
+  nc.append('text').attr('class','lbl-faint').attr('x',x1+10).attr('y',c=>cp[c].y+cp[c].h/2+15).text(c=>W<600?f0(cp[c].n):`${f0(cp[c].n)} images`);
+}
+
+// ======================================================================
+// 02 : pipeline
+// ======================================================================
+(function pipeline(){
+  const el = d3.select('#pipe');
+  const fig = el.selectAll('figure').data(D.pipe).join('figure');
+  const ph = fig.append('div').attr('class','ph');
+  ['raw','mask','masked'].forEach(s=>ph.append('img').attr('class','st-'+s).attr('src',d=>'img/'+d[s]).attr('alt',d=>CLAB[d.c]));
+  fig.append('figcaption').html(d=>dot(d.c)+CLAB[d.c]);
+  const show = s => { ['raw','mask','masked'].forEach(x=>ph.selectAll('img.st-'+x).style('opacity',x===s?1:0)); };
+  seg('#stage-seg',[{k:'raw',n:'1 · Brute'},{k:'mask',n:'2 · Masque'},{k:'masked',n:'3 · Poumons isolés'}],'masked',k=>show(k));
+  show('masked');
+  // répartition des splits
+  const sp = D.split, tot = sp.train+sp.validation+sp.test;
+  const bar = d3.select('#splitbar');
+  bar.append('div').attr('class','bar').selectAll('div').data([['Entraînement',sp.train,C.ink],['Validation',sp.validation,C.muted],['Test',sp.test,C.acc]]).join('div')
+    .style('flex',d=>d[1]).style('background',d=>d[2]).text(d=>`${d[0]} · ${f0(d[1])}`);
+  bar.append('div').attr('class','lg').html(`<span>${f0(tot)} images après nettoyage (sur ${f0(D.n_total)}), découpage stratifié 80 / 10 / 10</span><span>doublons, flous et outliers retirés</span>`);
+})();
+
+// ======================================================================
+// 03 : benchmark
+// ======================================================================
+function benchChart(el, first){
+  const data = D.bench, W = el.clientWidth, rh = 21, m={t:26,r:56,b:30,l:W<600?150:260};
+  const H = m.t+m.b+data.length*rh;
+  const svg = d3.select(el).html('').append('svg').attr('width',W).attr('height',H);
+  const x = d3.scaleLinear().domain([0,1]).range([m.l,W-m.r]);
+  svg.append('g').attr('class','gridline').attr('transform',`translate(0,${H-m.b})`).call(d3.axisBottom(x).ticks(5).tickSize(-(H-m.t-m.b)).tickFormat(f2))
+    .call(s=>s.selectAll('text').attr('class','lbl-faint').attr('dy',14)).call(s=>s.select('.domain').remove());
+  svg.append('text').attr('class','lbl-faint').attr('x',W-m.r).attr('y',m.t-12).attr('text-anchor','end').text('F1 macro · test');
+  const rows = svg.selectAll('g.r').data(data).join('g').attr('class','r').attr('transform',(d,i)=>`translate(0,${m.t+i*rh+rh/2})`);
+  const op = d => !state.fam || d.fam===state.fam ? 1 : .18;
+  rows.append('text').attr('class','lbl').attr('x',m.l-14).attr('y',4).attr('text-anchor','end')
+    .attr('fill',d=>d.fam==='ref'?C.faint:C.muted).text(d=>W<600&&d.name.length>22?d.name.slice(0,21)+'…':d.name);
+  rows.append('line').attr('x1',x(0)).attr('x2',x(0)).attr('stroke',d=>FAM[d.fam].c).attr('stroke-opacity',.35).attr('stroke-width',1)
+    .transition().duration(first&&!REDUCED?900:0).delay((d,i)=>first?i*18:0).attr('x2',d=>x(d.f1));
+  rows.filter(d=>d.ci).append('line').attr('x1',d=>x(d.ci[0])).attr('x2',d=>x(d.ci[1])).attr('stroke',d=>FAM[d.fam].c).attr('stroke-width',5).attr('stroke-opacity',.35).attr('stroke-linecap','round');
+  rows.append('circle').attr('cx',x(0)).attr('r',4.5).attr('fill',d=>d.archived?FAM[d.fam].c:C.bg).attr('stroke',d=>FAM[d.fam].c).attr('stroke-width',1.5)
+    .transition().duration(first&&!REDUCED?900:0).delay((d,i)=>first?i*18:0).attr('cx',d=>x(d.f1));
+  rows.append('text').attr('class','lbl-faint').attr('x',d=>x(d.ci?d.ci[1]:d.f1)+10).attr('y',4).text(d=>f3(d.f1));
+  rows.append('rect').attr('x',0).attr('y',-rh/2).attr('width',W).attr('height',rh).attr('fill','transparent')
+    .on('pointerenter',(ev,d)=>showTip(`<div class="t">${d.name}</div>${FAM[d.fam].n}<br>F1 macro <b>${f3(d.f1)}</b>${d.ci?`<br>IC 95 % [${f3(d.ci[0])} ; ${f3(d.ci[1])}]`:'<br>prédictions non archivées'}`,ev))
+    .on('pointermove',moveTip).on('pointerleave',hideTip);
+  rows.style('opacity',op);
+  // seuil du hasard
+  const dm = data.find(d=>d.name.includes('stratified'));
+  if(dm){ svg.append('line').attr('x1',x(dm.f1)).attr('x2',x(dm.f1)).attr('y1',m.t-4).attr('y2',H-m.b).attr('stroke',C.faint).attr('stroke-dasharray','2 3');
+    svg.append('text').attr('class','lbl-faint').attr('x',x(dm.f1)+6).attr('y',m.t-12).text('hasard'); }
+}
+seg('#fam-seg',[{k:null,n:'Toutes'},...['cnn','tl','ml'].map(k=>({k,n:FAM[k].n,c:FAM[k].c}))],null,k=>{
+  state.fam=k; d3.select('#bench').selectAll('g.r').transition().duration(300).style('opacity',d=>!k||d.fam===k?1:.18); });
+
+// ======================================================================
+// 04 : ablation
+// ======================================================================
+function ablationChart(el, first){
+  const ks = [1,2,3,4,5,6].map(n=>({n, m:D.models[`cnn_${n}_niveaux`]}));
+  const W = el.clientWidth, H = 340, m={t:20,r:20,b:40,l:44};
+  const svg = d3.select(el).html('').append('svg').attr('width',W).attr('height',H);
+  const x = d3.scalePoint().domain(ks.map(d=>d.n)).range([m.l,W-m.r]).padding(.3);
+  const y = d3.scaleLinear().domain([.6,.95]).range([H-m.b,m.t]);
+  svg.append('g').attr('class','gridline').attr('transform',`translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W-m.l-m.r)).tickFormat(f2))
+    .call(s=>s.selectAll('text').attr('class','lbl-faint').attr('x',-8)).call(s=>s.select('.domain').remove());
+  svg.append('g').attr('class','axis').attr('transform',`translate(0,${H-m.b})`).call(d3.axisBottom(x).tickSize(0).tickPadding(12).tickFormat(d=>`${d} bloc${d>1?'s':''}`)).call(s=>s.select('.domain').attr('stroke',C.line2));
+  const dn = D.models.densenet;
+  svg.append('rect').attr('x',m.l).attr('width',W-m.l-m.r).attr('y',y(dn.f1_ci[1])).attr('height',y(dn.f1_ci[0])-y(dn.f1_ci[1])).attr('fill',C.amber).attr('fill-opacity',.1);
+  svg.append('line').attr('x1',m.l).attr('x2',W-m.r).attr('y1',y(dn.f1)).attr('y2',y(dn.f1)).attr('stroke',C.amber).attr('stroke-dasharray','5 4');
+  svg.append('text').attr('class','lbl').attr('x',m.l+8).attr('y',y(dn.f1_ci[1])-8).attr('fill',C.amber).text(`DenseNet pré-entraîné · ${f3(dn.f1)}`);
+  svg.append('path').datum(ks).attr('fill',C.acc).attr('fill-opacity',.12)
+    .attr('d',d3.area().x(d=>x(d.n)).y0(d=>y(d.m.f1_ci[0])).y1(d=>y(d.m.f1_ci[1])).curve(d3.curveMonotoneX));
+  const ln = svg.append('path').datum(ks).attr('fill','none').attr('stroke',C.acc).attr('stroke-width',2)
+    .attr('d',d3.line().x(d=>x(d.n)).y(d=>y(d.m.f1)).curve(d3.curveMonotoneX));
+  if(first && !REDUCED){ const l=ln.node().getTotalLength(); ln.attr('stroke-dasharray',`${l} ${l}`).attr('stroke-dashoffset',l).transition().duration(1400).attr('stroke-dashoffset',0); }
+  svg.selectAll('circle.p').data(ks).join('circle').attr('class','p').attr('cx',d=>x(d.n)).attr('cy',d=>y(d.m.f1)).attr('r',4.5).attr('fill',C.bg).attr('stroke',C.acc).attr('stroke-width',2)
+    .on('pointerenter',(ev,d)=>showTip(`<div class="t">CNN maison · ${d.n} bloc${d.n>1?'s':''}</div>F1 <b>${f3(d.m.f1)}</b><br>IC 95 % [${f3(d.m.f1_ci[0])} ; ${f3(d.m.f1_ci[1])}]<br>rappel COVID <b>${f2(d.m.rec[0])}</b>`,ev))
+    .on('pointermove',moveTip).on('pointerleave',hideTip);
+  svg.selectAll('text.v').data(ks).join('text').attr('class','lbl-faint halo').attr('x',d=>x(d.n)).attr('y',d=>y(d.m.f1)+20).attr('text-anchor','middle').text(d=>f3(d.m.f1));
+}
+(function pairs(){
+  const p = D.pairs['densenet-cnn_5_niveaux'], q = D.pairs['densenet-cnn_3_niveaux'];
+  document.getElementById('pair-callout').innerHTML = `Entre DenseNet et le CNN maison à 5 blocs, l'écart de F1 est compris entre <em>${f3(p[0])} et +${f3(p[1])}</em>&nbsp;: aucune différence mesurable.`;
+  document.getElementById('pair-note').innerHTML = `Bootstrap apparié, 1&nbsp;000 tirages sur les 2&nbsp;084 images du test. Même conclusion contre le CNN à 3 blocs (écart entre ${f3(q[0])} et +${f3(q[1])}). <b>Le transfer learning n'apporte rien de mesurable ici</b>, pour un modèle beaucoup plus lourd.`;
+})();
+
+// ======================================================================
+// 05 : confusion + rappel + erreurs
+// ======================================================================
+const MODSEL = [{k:'densenet',n:'DenseNet'},{k:'cnn_5_niveaux',n:'CNN 5 blocs'},{k:'vgg16',n:'VGG16'},{k:'rforrest',n:'Random Forest'}];
+function cmDraw(){
+  const md = D.models[state.model], cm = md.cm, el = d3.select('#cm').html('');
+  const SH = {"COVID":"COVID","Lung_Opacity":"Opacité","Normal":"Sain","Viral Pneumonia":"Pneum. vir."};
+  el.append('div');
+  CLS.forEach(c=>el.append('div').attr('class','h').text('→ '+SH[c]));
+  CLS.forEach((c,i)=>{ const rs=d3.sum(cm[i]);
+    el.append('div').attr('class','r').html(dot(c)+SH[c]);
+    cm[i].forEach((v,j)=>{ const p=v/rs, val=state.norm?p:v/600;
+      el.append('div').attr('class','c'+(i===j?' diag':''))
+        .style('background',i===j?`color-mix(in srgb, ${C.acc} ${Math.round(Math.min(1,val)*85)}%, ${C.bg2})`:`color-mix(in srgb, ${C.ink} ${Math.round(Math.min(1,val)*70)}%, ${C.bg2})`)
+        .style('color',(i!==j&&p>.4)?C.bg:C.ink)
+        .text(state.norm?pct(p):f0(v))
+        .on('pointerenter',ev=>showTip(`<div class="t">${CLAB[c]} → ${CLAB[CLS[j]]}</div><b>${f0(v)}</b> images sur ${f0(rs)} (${pct(p)})`,ev)).on('pointermove',moveTip).on('pointerleave',hideTip);
+    }); });
+}
+function recallChart(el){
+  const md = D.models[state.model], W = el.clientWidth, H = 230, m={t:6,r:46,b:6,l:130};
+  const svg = d3.select(el).html('').append('svg').attr('width',W).attr('height',H);
+  const x = d3.scaleLinear().domain([0,1]).range([m.l,W-m.r]);
+  const y = d3.scaleBand().domain(CLS).range([m.t,H-m.b]).padding(.42);
+  CLS.forEach((c,i)=>{
+    svg.append('text').attr('class','lbl').attr('x',m.l-12).attr('y',y(c)+y.bandwidth()/2+4).attr('text-anchor','end').text(CLAB[c]);
+    svg.append('rect').attr('x',x(0)).attr('y',y(c)).attr('width',x(1)-x(0)).attr('height',y.bandwidth()).attr('fill',C.bg2).attr('rx',3);
+    svg.append('rect').attr('x',x(0)).attr('y',y(c)).attr('height',y.bandwidth()).attr('fill',CCOL[c]).attr('rx',3).attr('width',0)
+      .transition().duration(REDUCED?0:700).attr('width',x(md.rec[i])-x(0));
+    svg.append('text').attr('class','lbl').attr('fill',C.ink).attr('x',x(md.rec[i])+8).attr('y',y(c)+y.bandwidth()/2+4).text(f2(md.rec[i]));
+  });
+  if(state.model!=='rforrest'){ const ci = md.rec_covid_ci;
+    svg.append('line').attr('x1',x(ci[0])).attr('x2',x(ci[1])).attr('y1',y('COVID')-5).attr('y2',y('COVID')-5).attr('stroke',C.ink).attr('stroke-opacity',.6); }
+}
+function missDraw(){
+  const n = D.n_miss;
+  document.getElementById('miss-title').textContent = `Cas COVID manqués par DenseNet · ${n} sur ${f0(D.models.densenet.cm[0].reduce((a,b)=>a+b))}`;
+  d3.select('#miss').selectAll('figure').data(D.errors).join(enter=>{ const f=enter.append('figure'); f.append('img'); f.append('figcaption'); return f; })
+    .call(f=>f.select('img').attr('src',d=>'img/'+d.f).attr('alt','radio COVID mal classée'))
+    .call(f=>f.select('figcaption').html(d=>`prédit <b>${CLAB[d.p]}</b><br>${SRC[d.s].n}`));
+}
+
+// ======================================================================
+// 06 : par source
+// ======================================================================
+const ROWS = [['COVID','bimcv'],['COVID','cxnet'],['COVID','eurorad'],['COVID','mlwg'],['COVID','ieee'],['COVID','sirm'],
+              ['Lung_Opacity','rsna'],['Normal','rsna'],['Normal','gz'],['Viral Pneumonia','gz']];
+function bySrcChart(el, first){
+  const md = D.models[state.model], W = el.clientWidth, rh = 34, m={t:22,r:50,b:8,l:W<600?124:190};
+  const SN = {ieee:'ieee8023',mlwg:'ml-workgroup'}, SC = {"COVID":"COVID","Lung_Opacity":"Opacité","Normal":"Sain","Viral Pneumonia":"Pn. virale"};
+  const H = m.t+m.b+ROWS.length*rh;
+  const svg = d3.select(el).html('').append('svg').attr('width',W).attr('height',H);
+  const x = d3.scaleLinear().domain([0,1]).range([m.l,W-m.r]);
+  svg.append('text').attr('class','lbl-faint').attr('x',m.l).attr('y',10).text(W<600?'part bien classée':'part bien classée, couleur = classe prédite');
+  ROWS.forEach(([c,s],i)=>{
+    const cnt = md.src[`${c}|${s}`]; const n = d3.sum(Object.values(cnt)); const ok = cnt[c]/n; const y0 = m.t+i*rh;
+    const g = svg.append('g').attr('class','src-row').attr('transform',`translate(0,${y0})`)
+      .on('click',()=>{ state.src=s; srcView(); bySrcChart(el,false); })
+      .on('pointerenter',ev=>showTip(`<div class="t">${SRC[s].n} · ${CLAB[c]}</div>${CLS.map(p=>`${dot(p)}${CLAB[p]} : <b>${cnt[p]}</b>`).join('<br>')}`,ev)).on('pointermove',moveTip).on('pointerleave',hideTip);
+    g.append('rect').attr('width',W).attr('height',rh).attr('fill',s===state.src?C.bg2:'transparent').attr('rx',4);
+    g.append('text').attr('class','lbl').attr('x',m.l-12).attr('y',rh/2-2).attr('text-anchor','end').attr('fill',s===state.src?C.ink:C.muted).text(W<600?(SN[s]||SRC[s].n):SRC[s].n);
+    g.append('text').attr('class','lbl-faint').attr('x',m.l-12).attr('y',rh/2+12).attr('text-anchor','end').text(`${W<600?SC[c]:CLAB[c]} · n=${n}`);
+    // barre empilée par prédiction
+    let x0 = 0; const segs = [c,...CLS.filter(p=>p!==c)];
+    segs.forEach(p=>{ const w = cnt[p]/n; if(!w) return;
+      g.append('rect').attr('x',x(x0)).attr('y',rh/2-7).attr('height',14).attr('fill',CCOL[p]).attr('fill-opacity',p===c?.9:.55)
+        .attr('width',first&&!REDUCED?0:Math.max(0,x(x0+w)-x(x0)-1)).transition().duration(first&&!REDUCED?700:0).delay(i*50).attr('width',Math.max(0,x(x0+w)-x(x0)-1));
+      x0+=w; });
+    g.append('text').attr('class','lbl').attr('fill',C.ink).attr('x',W-m.r+10).attr('y',rh/2+4).text(pct(ok));
+  });
+}
+function srcView(){
+  const s = SRC[state.src];
+  document.getElementById('src-name').textContent = s.n;
+  const n = D.flux_all.filter(f=>f.s===state.src);
+  document.getElementById('src-desc').innerHTML = `${s.d}<br>${n.map(f=>`${dot(f.c)}${CLAB[f.c]} · ${f0(f.n)}`).join(' &nbsp; ')}`;
+  d3.select('#src-thumbs').selectAll('figure').data(D.gallery[state.src]).join(enter=>{ const f=enter.append('figure'); f.append('img'); return f; })
+    .select('img').attr('src',d=>'img/'+d.f).attr('alt',s.n);
+}
+(function evidence(){
+  const sc = D.shortcut['4desc'];
+  document.getElementById('ev-short').innerHTML = `Avec seulement <b>4 moyennes globales</b> par image (luminosité dans et hors du masque, surface pulmonaire, netteté), une forêt aléatoire retrouve <b>${pct(sc.rec[3])} des pneumonies virales</b>. Aucune forme n'est analysée&nbsp;: la taille de la cage thoracique et le style de l'image suffisent en bonne partie.`;
+})();
+
+// contrôles partagés « modèle »
+function setModel(k){ state.model=k; d3.selectAll('.model-seg').selectAll('button').classed('on',d=>d.k===k);
+  cmDraw(); recallChart(document.getElementById('recall')); const e=document.getElementById('bysrc'); if(charts.find(c=>c.el===e).seen) bySrcChart(e,false); }
+document.querySelectorAll('.model-seg').forEach(el=>seg(el,MODSEL,state.model,setModel));
+seg('#norm-seg',[{k:true,n:'%'},{k:false,n:'effectifs'}],true,k=>{ state.norm=k; cmDraw(); });
+
+// ======================================================================
+// orchestration
+// ======================================================================
+register('sankey', sankeyChart);
+register('bench', benchChart);
+register('ablation', ablationChart);
+register('recall', (el)=>{ cmDraw(); recallChart(el); missDraw(); });
+register('bysrc', bySrcChart);
+srcView();
+
+const io = new IntersectionObserver(es=>es.forEach(e=>{
+  if(!e.isIntersecting) return;
+  const c = charts.find(c=>c.el===e.target);
+  if(c && !c.seen){ c.seen=true; c.draw(c.el,true); }
+  if(e.target.classList.contains('rv')) { e.target.classList.add('in'); io.unobserve(e.target); }
+}),{rootMargin:'0px 0px -12% 0px'});
+charts.forEach(c=>io.observe(c.el));
+document.querySelectorAll('.rv').forEach(el=>io.observe(el));
+let rt; addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(()=>charts.forEach(c=>{ if(c.seen) c.draw(c.el,false); }),160); });
+
+const top = document.getElementById('top'), prog = document.getElementById('progress');
+const links = [...document.querySelectorAll('#nav a')], secs = links.map(a=>document.querySelector(a.getAttribute('href')));
+addEventListener('scroll',()=>{
+  const h = document.documentElement; const p = h.scrollTop/(h.scrollHeight-h.clientHeight);
+  prog.style.width = (p*100)+'%'; top.classList.toggle('scrolled', h.scrollTop>20);
+  let cur=-1; secs.forEach((s,i)=>{ if(s.getBoundingClientRect().top < innerHeight*0.4) cur=i; });
+  links.forEach((a,i)=>a.classList.toggle('on',i===cur));
+},{passive:true});
+})();
+</script>
+</body>
+</html>

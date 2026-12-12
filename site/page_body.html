@@ -1,0 +1,234 @@
+<!-- Corps de la page, assemblé avec la charte commune par site/assemble.py -->
+<header class="top" id="top">
+  <div class="wrap">
+    <a class="brand" href="#">radio<b>/</b>covid</a>
+    <nav id="nav">
+      <a href="#donnees">Données</a>
+      <a href="#pipeline">Prétraitement</a>
+      <a href="#benchmark">Benchmark</a>
+      <a href="#profondeur">Profondeur</a>
+      <a href="#erreurs">Erreurs</a>
+      <a href="#biais">Biais</a>
+      <a href="#bilan">Bilan</a>
+    </nav>
+  </div>
+  <div class="progress" id="progress"></div>
+</header>
+
+<main>
+<div class="hero">
+  <div class="wrap">
+    <div class="eyebrow rv"><i></i>Projet data science · vision par ordinateur · imagerie médicale</div>
+    <h1 class="rv d1">Classer des radios thoraciques, <em>et vérifier ce que le modèle a vraiment appris.</em></h1>
+    <p class="lede rv d2">Plus de 21&nbsp;000 radiographies, quatre diagnostics, <strong>36 configurations</strong> comparées, du classifieur au hasard au réseau pré-entraîné. Les meilleurs modèles dépassent 0,91 de F1. La seconde moitié de la page explique pourquoi ce chiffre ne suffit pas.</p>
+  </div>
+  <div class="wrap">
+    <div id="wall" class="wall rv d2" aria-label="Échantillon d'images du jeu de test, une ligne par hôpital d'origine"></div>
+    <div class="hero-cap"><span>48 images du jeu de test, une ligne par source d'origine. Survolez pour voir la provenance.</span><span>COVID-19 Radiography Database (Kaggle)</span></div>
+    <div class="facts">
+      <div class="fact"><div class="v num" id="f-n">21 165</div><div class="k">radiographies, 4 classes</div></div>
+      <div class="fact"><div class="v num">36</div><div class="k">configurations de modèles comparées</div></div>
+      <div class="fact"><div class="v num" id="f-f1">0,916</div><div class="k">F1 macro sur le test (DenseNet / CNN maison)</div></div>
+      <div class="fact"><div class="v num">8</div><div class="k">hôpitaux ou dépôts d'origine, jamais partagés entre classes</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- 01 DONNÉES -->
+<section id="donnees">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">01 · Données</div>
+      <div>
+        <h2>Chaque diagnostic a ses propres hôpitaux.</h2>
+        <p>Le jeu de données assemble huit collections publiques. En reliant chaque image à sa source, une structure apparaît&nbsp;: <strong>aucune source ne fournit à la fois des cas COVID et des cas sains</strong>, et toutes les pneumonies virales sont des radios d'enfants d'un même hôpital chinois. C'est le point de départ de toute l'analyse.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Survolez un flux pour voir le nombre d'images. Épaisseur proportionnelle au volume.</div>
+      <div class="body"><div id="sankey" class="chart"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 PRÉTRAITEMENT -->
+<section id="pipeline">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">02 · Prétraitement</div>
+      <div>
+        <h2>Isoler les poumons pour forcer le modèle à les regarder.</h2>
+        <p>Égalisation d'histogramme puis CLAHE pour homogénéiser le contraste, masque pulmonaire fourni avec le jeu de données, puis suppression des doublons, des images floues et des valeurs aberrantes de luminosité. Les modèles ont été comparés avec et sans masque.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Changez d'étape pour voir la même radio à chaque stade du pipeline.</div>
+      <div class="body">
+        <div class="ctrl"><div><span class="clabel">Étape</span><div class="seg" id="stage-seg"></div></div></div>
+        <div class="pipe" id="pipe"></div>
+        <div class="splitbar" id="splitbar"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 BENCHMARK -->
+<section id="benchmark">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">03 · Benchmark</div>
+      <div>
+        <h2>Le deep learning double le score du machine learning classique.</h2>
+        <p>Toutes les configurations testées par l'équipe, classées par F1 macro sur le jeu de test (2&nbsp;084 images). Pour les 13 modèles dont les prédictions sont archivées, le trait donne l'<strong>intervalle de confiance à 95&nbsp;%</strong> par bootstrap&nbsp;: au-dessus de 0,90, les écarts sont dans le bruit.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Cliquez sur une famille pour la mettre en évidence. Les points creux viennent du tableau consolidé de l'équipe, sans prédictions archivées.</div>
+      <div class="body">
+        <div class="ctrl"><div><span class="clabel">Famille</span><div class="seg" id="fam-seg"></div></div></div>
+        <div id="bench" class="chart"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 04 PROFONDEUR -->
+<section id="profondeur">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">04 · Profondeur</div>
+      <div>
+        <h2>Un CNN maison à quatre blocs suffit.</h2>
+        <p>Étude d'ablation sur le CNN construit à la main&nbsp;: même architecture, de 1 à 6 blocs convolutifs. Le gain sature dès 3 à 4 blocs. Au-delà, le sur-apprentissage augmente sans gain en test.</p>
+      </div>
+    </div>
+    <div class="results rv">
+      <div><div id="ablation" class="chart"></div></div>
+      <div>
+        <p class="callout" id="pair-callout"></p>
+        <p class="note" id="pair-note"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 05 ERREURS -->
+<section id="erreurs">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">05 · Erreurs</div>
+      <div>
+        <h2>Où se trompent les modèles.</h2>
+        <p>La confusion se concentre entre COVID, opacité pulmonaire et poumon sain&nbsp;: trois classes où l'atteinte peut être discrète. La pneumonie virale est reconnue presque parfaitement. La section suivante montre que ce n'est peut-être pas pour de bonnes raisons.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Choisissez un modèle. Les lignes sont les vraies classes, les colonnes les prédictions.</div>
+      <div class="body">
+        <div class="ctrl">
+          <div><span class="clabel">Modèle</span><div class="seg model-seg" data-target="cm"></div></div>
+          <div><span class="clabel">Affichage</span><div class="seg" id="norm-seg"></div></div>
+        </div>
+        <div class="two">
+          <div><h3>Matrice de confusion · test</h3><div id="cm" class="cm"></div></div>
+          <div><h3>Rappel par classe</h3><div id="recall" class="chart"></div></div>
+        </div>
+        <h3 class="sub" id="miss-title"></h3>
+        <div class="thumbs" id="miss"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 06 BIAIS -->
+<section id="biais">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">06 · Biais de source</div>
+      <div>
+        <h2>Le modèle a-t-il appris la maladie, ou l'hôpital&nbsp;?</h2>
+        <p>Comme chaque classe vient de sources différentes, un modèle peut atteindre un bon score en reconnaissant le <strong>style d'image</strong> d'un hôpital&nbsp;: matériel, exposition, annotations, âge des patients. Le découpage aléatoire train / test ne peut pas le détecter, puisque les mêmes sources sont des deux côtés.</p>
+      </div>
+    </div>
+    <div class="grid rv">
+      <div class="aside">Performance du modèle choisi, découpée par source. Cliquez sur une ligne pour voir des images de cette source.</div>
+      <div class="body">
+        <div class="ctrl"><div><span class="clabel">Modèle</span><div class="seg model-seg" data-target="src"></div></div></div>
+        <div class="results">
+          <div><div id="bysrc" class="chart"></div></div>
+          <div>
+            <div class="srcview">
+              <div class="srcname" id="src-name"></div>
+              <div class="srcdesc" id="src-desc"></div>
+              <div class="thumbs small" id="src-thumbs"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="grid rv" style="margin-top:72px">
+      <div class="aside">Test complémentaire, ajouté lors de l'audit.</div>
+      <div class="body">
+        <div class="evidence">
+          <div>
+            <div class="ev-k">Indice 1</div>
+            <p><b>Toutes les pneumonies virales sont des enfants de 1 à 5 ans.</b> Seuls 13&nbsp;% des cas sains le sont. Reconnaître une cage thoracique d'enfant suffit presque à trouver la classe.</p>
+          </div>
+          <div>
+            <div class="ev-k">Indice 2</div>
+            <p id="ev-short"></p>
+          </div>
+          <div>
+            <div class="ev-k">Ce qu'on ne peut pas conclure</div>
+            <p>Pour DenseNet, le rappel COVID va de 71&nbsp;% à 95&nbsp;% selon la source, sur de petits effectifs. Le biais est <b>plausible, pas démontré</b>&nbsp;: seule une validation sur des sources jamais vues à l'entraînement trancherait.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 07 BILAN -->
+<section id="bilan">
+  <div class="wrap">
+    <div class="sh rv">
+      <div class="idx">07 · Bilan</div>
+      <div><h2>Ce que je retiens, et ce que ferait une version 2.</h2></div>
+    </div>
+    <div class="verdict rv">
+      <div>
+        <h3>Résultats</h3>
+        <p>Les CNN atteignent <b>0,91 de F1</b>, contre 0,45 à 0,61 pour le machine learning sur descripteurs manuels.</p>
+        <p>Un <b>CNN maison de 3 à 5 blocs</b> fait jeu égal avec DenseNet et VGG16 pré-entraînés.</p>
+      </div>
+      <div>
+        <h3>Limites</h3>
+        <p>Les classes sont <b>confondues avec leurs sources</b>&nbsp;: le score mesure en partie la capacité à reconnaître un hôpital.</p>
+        <p>Aucune validation externe. Résultats <b>non transposables</b> à un usage clinique.</p>
+      </div>
+      <div>
+        <h3>Version 2</h3>
+        <p><b>Validation « une source exclue »</b>&nbsp;: entraîner sans BIMCV, tester sur BIMCV, et ainsi de suite.</p>
+        <p>Restreindre aux <b>adultes</b> pour neutraliser l'âge, et ajouter une cohorte externe (ex. CheXpert, MIMIC-CXR).</p>
+      </div>
+    </div>
+    <div class="stack rv">
+      <span>Python</span><span>TensorFlow / Keras</span><span>scikit-learn · XGBoost</span><span>OpenCV · CLAHE</span><span>Grad-CAM</span><span>bootstrap</span><span>D3.js</span>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>
+      Maxime Vigier · Data scientist · projet d'équipe (4 personnes), certification Data Scientist Liora × Mines Paris-PSL<br>
+      Données&nbsp;: COVID-19 Radiography Database (Chowdhury et al., Rahman et al.), Kaggle.<br>
+      Modèles de transfer learning entraînés par mes coéquipiers&nbsp;; audit, figures et page réalisés par moi.<br>
+      Chiffres recalculés depuis les prédictions archivées par <span style="color:var(--muted)">site/build_data.py</span>.
+    </div>
+    <div><a class="cta" href="https://github.com/MaximeVigier/covid-radiography-benchmark">Code et notebooks sur GitHub <span aria-hidden="true">→</span></a></div>
+  </div>
+</footer>
+
+<div class="tip" id="tip"></div>

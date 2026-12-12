@@ -1,12 +1,18 @@
-# Classification de radiographies thoraciques — benchmark ML vs Deep Learning
+# Classification de radiographies thoraciques : benchmark ML vs deep learning
+
+### [→ Voir la présentation interactive](https://maximevigier.github.io/covid-radiography-benchmark/)
+
+[![Aperçu de la présentation interactive](site/captures/01_accueil.png)](https://maximevigier.github.io/covid-radiography-benchmark/)
+
+*Page web interactive (D3.js) : sources des images, benchmark avec intervalles de confiance, matrices de confusion, analyse du biais de source. Générée depuis le dépôt par [`site/build_data.py`](site/build_data.py).*
 
 Classification en 4 classes (COVID-19, opacité pulmonaire, pneumonie virale, sain) de radiographies
 thoraciques, avec comparaison systématique de **plus de 30 configurations de modèles**, du classifieur
 trivial au CNN profond.
 
-> Projet réalisé en équipe de 4 dans le cadre de la certification **Data Scientist — Liora (ex-DataScientest)
-> / Mines Paris-PSL**, 2026. Dépôt d'origine : [cyrilmarat/Liora_Covid](https://github.com/cyrilmarat/Liora_Covid).
-> Ce dépôt regroupe **ma contribution personnelle** — détaillée en fin de README — ainsi que les résultats
+> Projet réalisé en équipe de 4 dans le cadre de la certification **Data Scientist Liora (ex-DataScientest)
+> × Mines Paris-PSL**, 2026. Dépôt d'origine : [cyrilmarat/Liora_Covid](https://github.com/cyrilmarat/Liora_Covid).
+> Ce dépôt regroupe **ma contribution personnelle** (détaillée en fin de README), ainsi que les résultats
 > consolidés de l'équipe, nécessaires à la lecture du benchmark.
 
 ---
@@ -26,18 +32,18 @@ Sur le jeu de test (**n = 2 084 images**, 4 classes) :
 | CNN from scratch, 1 bloc | 0,748 | 0,677 | 0,101 |
 | SVM sur descripteurs (meilleur ML classique) | 0,617 | 0,452 | 0,059 |
 | Random Forest | 0,569 | 0,444 | 0,294 |
-| DummyClassifier (référence) | 0,35 | 0,25 | — |
+| DummyClassifier (référence) | 0,35 | 0,25 | |
 
 Métriques recalculées depuis les prédictions brutes archivées dans [`results/metrics/`](results/metrics/)
-(un fichier JSON `y_true` / `y_pred` par modèle) — donc reproductibles sans réentraîner.
+(un fichier JSON `y_true` / `y_pred` par modèle), donc reproductibles sans réentraîner.
 
 **Deux enseignements :**
 
 1. **Un CNN construit à la main égale un DenseNet pré-entraîné** sur cette tâche. Le transfer learning
    n'apporte rien ici : les radiographies sont trop éloignées d'ImageNet pour que les features génériques
    dominent, et le jeu est assez grand pour apprendre de zéro.
-2. **Les descripteurs manuels s'effondrent** (macro-F1 0,45–0,61). Le rappel COVID du SVM tombe à 0,06 :
-   il ne détecte quasiment aucun cas positif malgré une accuracy de 0,62 — illustration nette du piège
+2. **Les descripteurs manuels s'effondrent** (macro-F1 de 0,45 à 0,61). Le rappel COVID du SVM tombe à 0,06 :
+   il ne détecte quasiment aucun cas positif malgré une accuracy de 0,62. C'est le piège classique
    de l'accuracy sur classes déséquilibrées.
 
 ## Étude d'ablation sur la profondeur
@@ -49,23 +55,39 @@ En faisant varier le nombre de blocs convolutifs à architecture constante :
 | Accuracy | 0,748 | 0,872 | 0,905 | 0,909 | **0,911** | 0,905 |
 | Macro-F1 | 0,677 | 0,869 | 0,911 | 0,911 | **0,916** | 0,909 |
 
-Le gain sature à 4–5 blocs ; au-delà, le sur-apprentissage augmente (écart F1 train/val +0,08) sans gain
+Le gain sature à 4 ou 5 blocs ; au-delà, le sur-apprentissage augmente (écart F1 train/val +0,08) sans gain
 en test. Chaque configuration a été suivie via son écart train/validation, consigné dans
 [`results/metrics/model_comparison_recap_final.csv`](results/metrics/model_comparison_recap_final.csv).
 
-## Biais de source — la limite honnête du dataset
+## Biais de source : la principale limite du dataset
 
 Les images COVID du dataset proviennent de **quatre sources distinctes** (Eurorad, GitHub, PadChest, SIRM).
 En stratifiant le rappel COVID par source, on constate qu'il varie fortement d'une source à l'autre
 pour un même modèle ([`results/metrics/source_bias_covid_recall.csv`](results/metrics/source_bias_covid_recall.csv)).
 
-Un modèle peut donc apprendre en partie **la provenance de l'image plutôt que la pathologie** —
+Un modèle peut donc apprendre en partie **la provenance de l'image plutôt que la pathologie** :
 différences de contraste, de format, de post-traitement. Les cartes Grad-CAM
 ([`results/figures/gradcam_planche.png`](results/figures/gradcam_planche.png)) montrent d'ailleurs
 des activations en périphérie du champ pulmonaire sur certains cas mal classés.
 
 **Conséquence** : ces performances ne sont pas transposables telles quelles à un usage clinique. Une
 validation externe sur une cohorte indépendante et acquise dans les mêmes conditions serait indispensable.
+
+### Audit complémentaire (décembre 2026)
+
+En reliant chaque image du test à sa source d'origine (fichiers de métadonnées du dataset) :
+
+- **Les classes sont confondues avec les sources.** Aucune source ne fournit à la fois des cas COVID
+  et des cas sains. Les 1 345 pneumonies virales viennent toutes d'un hôpital pédiatrique de Canton
+  (enfants de 1 à 5 ans), qui fournit aussi 13 % des cas sains.
+- **Un raccourci existe.** Avec 4 statistiques globales par image (luminosité dans et hors du masque,
+  surface, netteté), une forêt aléatoire retrouve 71 % des pneumonies virales sans analyser aucune forme.
+- **Les écarts entre les meilleurs modèles ne sont pas significatifs.** Par bootstrap apparié
+  (1 000 tirages), l'écart de F1 entre DenseNet et le CNN maison à 5 blocs est compris entre
+  -0,012 et +0,013.
+
+Une version 2 devrait valider en excluant une source entière de l'entraînement (*leave-one-source-out*)
+et restreindre l'étude aux adultes. Scripts : [`site/build_data.py`](site/build_data.py), [`site/audit.py`](site/audit.py).
 
 ## Méthode
 
@@ -76,7 +98,7 @@ validation externe sur une cohorte indépendante et acquise dans les mêmes cond
   comparaison systématique avec/sans masque.
 - **Descripteurs (voie ML classique)** : statistiques d'intensité globales et par zone (intérieur/extérieur
   du masque), texture — validés par tests statistiques (ANOVA, Kruskal-Wallis) avant modélisation.
-- **Modèles ML** : Dummy, régression logistique (OneVsRest), KNN, Random Forest, SVM, XGBoost —
+- **Modèles ML** : Dummy, régression logistique (OneVsRest), KNN, Random Forest, SVM, XGBoost,
   chacun en baseline, pondéré, et avec GridSearch.
 - **Modèles DL** : CNN from scratch (1 à 6 blocs, variantes L2 / class weights / tuning), VGG16, ResNet50,
   ResNet101V2, InceptionV3, DenseNet, EfficientNet, CovidNet, ensembles (hard voting, stacking).
@@ -93,7 +115,8 @@ results/metrics/              prédictions brutes par modèle (JSON) + tableau r
 results/figures/              matrices de confusion, courbes PR, Grad-CAM, F1 par époque
 data/features/                descripteurs extraits (train / validation / test)
 app/                          application Streamlit de démonstration
-docs/                         schémas du pipeline et de l'architecture
+site/                         génération de la page interactive (données, audit, assemblage)
+docs/                         page interactive publiée (GitHub Pages) et schémas
 ```
 
 ## Reproduire les métriques
@@ -122,7 +145,7 @@ Projet mené à 4. Mon périmètre :
 
 - **Exploration et analyse statistique du dataset** : distribution des pixels, luminosité par zone
   (intérieur / extérieur du masque pulmonaire), tests ANOVA et Kruskal-Wallis, détection de doublons,
-  identification et formalisation de **l'hypothèse de biais de source** — qui est devenue une des
+  identification et formalisation de **l'hypothèse de biais de source**, devenue une des
   conclusions principales du rapport.
 - **Pipeline de prétraitement** : séparation train/val/test après CLAHE, exclusion des doublons,
   outliers et images floues, génération des fichiers de descripteurs.
@@ -142,9 +165,9 @@ benchmark n'a de sens que complet.
 
 ## Auteur
 
-**Maxime Vigier** — Docteur en biotechnologie, Data Scientist
+**Maxime Vigier**, docteur en biotechnologie, data scientist
 [GitHub](https://github.com/MaximeVigier) · maxime.vigier2@gmail.com
 
 ## Licence
 
-MIT (voir [LICENSE](LICENSE)) — dataset sous sa licence d'origine (Kaggle).
+MIT (voir [LICENSE](LICENSE)). Le dataset reste sous sa licence d'origine (Kaggle).
