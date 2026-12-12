@@ -18,7 +18,7 @@ head = """<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radios thoraciques et COVID-19 · Maxime Vigier</title>
-<meta name="description" content="Classification de radiographies thoraciques en 4 classes : benchmark de 36 configurations, du machine learning classique au transfer learning, et audit du biais de source.">
+<meta name="description" content="Classification de radiographies thoraciques en 4 classes : benchmark de 36 configurations, du machine learning classique au transfer learning, et analyse du biais de source.">
 <link rel="preload" href="fonts/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 """

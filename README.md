@@ -73,7 +73,7 @@ des activations en périphérie du champ pulmonaire sur certains cas mal classé
 **Conséquence** : ces performances ne sont pas transposables telles quelles à un usage clinique. Une
 validation externe sur une cohorte indépendante et acquise dans les mêmes conditions serait indispensable.
 
-### Audit complémentaire (décembre 2026)
+### Vérifications du résultat
 
 En reliant chaque image du test à sa source d'origine (fichiers de métadonnées du dataset) :
 
@@ -87,7 +87,7 @@ En reliant chaque image du test à sa source d'origine (fichiers de métadonnée
   -0,012 et +0,013.
 
 Une version 2 devrait valider en excluant une source entière de l'entraînement (*leave-one-source-out*)
-et restreindre l'étude aux adultes. Scripts : [`site/build_data.py`](site/build_data.py), [`site/audit.py`](site/audit.py).
+et restreindre l'étude aux adultes. Scripts : [`site/build_data.py`](site/build_data.py), [`site/verifications.py`](site/verifications.py).
 
 ## Méthode
 
@@ -115,7 +115,7 @@ results/metrics/              prédictions brutes par modèle (JSON) + tableau r
 results/figures/              matrices de confusion, courbes PR, Grad-CAM, F1 par époque
 data/features/                descripteurs extraits (train / validation / test)
 app/                          application Streamlit de démonstration
-site/                         génération de la page interactive (données, audit, assemblage)
+site/                         génération de la page interactive (données, vérifications, assemblage)
 docs/                         page interactive publiée (GitHub Pages) et schémas
 ```
 
