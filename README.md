@@ -166,7 +166,7 @@ benchmark n'a de sens que complet.
 ## Auteur
 
 **Maxime Vigier**, docteur en biotechnologie, data scientist
-[GitHub](https://github.com/MaximeVigier) · maxime.vigier2@gmail.com
+[GitHub](https://github.com/MaximeVigier)
 
 ## Licence
 
